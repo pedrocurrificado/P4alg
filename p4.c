@@ -71,7 +71,6 @@ unsigned int dispersionB(char *clave, int tamTabla) {
     return valor % tamTabla;
 }
 
-/* Hardcodeada para el test de clase */
 unsigned int ndispersion(char *clave, int tamTabla) {
     if (strcmp(clave, "ANA")==0) return 7;
     if (strcmp(clave, "JOSE")==0) return 7;
@@ -89,7 +88,6 @@ int leer_sinonimos(item *datos) {
         return(EXIT_FAILURE);
     }
     
-    // CORRECCIÓN: Usar %29s para evitar buffer overflow si una palabra es muy larga
     for (i = 0; fscanf(archivo, "%29s", datos[i].clave) != EOF; i++) {
         if ((c = fgetc(archivo)) != '\t') {
             printf("Error al leer el tabulador\n");
@@ -112,7 +110,6 @@ int leer_sinonimos(item *datos) {
 /* --- TABLA CERRADA --- */
 
 void inicializar_cerrada(tabla_cerrada *diccionario, int tam) {
-    // Si ya tenía memoria, la liberamos antes para evitar leaks
     if (*diccionario != NULL) {
         free(*diccionario);
     }
@@ -140,15 +137,15 @@ pos buscar_cerrada(char *clave, tabla_cerrada diccionario, int tam,
         pos_actual = resol_colisiones(pos_ini, i) % tam;
         
         if (diccionario[pos_actual].ocupada == 0) {
-            return pos_actual; // Hueco libre encontrado
+            return pos_actual; 
         }
         if (diccionario[pos_actual].ocupada == 1 && 
             strcmp(diccionario[pos_actual].clave, clave) == 0) {
-            return pos_actual; // Clave encontrada
+            return pos_actual; 
         }
         (*colisiones)++;
     }
-    return -1; // Tabla llena o no encontrado tras recorrer todo
+    return -1; 
 }
 
 int insertar_cerrada(char *clave, char *sinonimos, tabla_cerrada *diccionario, 
@@ -166,8 +163,6 @@ int insertar_cerrada(char *clave, char *sinonimos, tabla_cerrada *diccionario,
             strncpy((*diccionario)[posicion].sinonimos, sinonimos, LONGITUD_SINONIMOS);
             return colisiones;
         } else {
-            // Ya existe la clave, actualizamos sinonimos o no hacemos nada.
-            // Para la práctica cuenta como inserción exitosa sin añadir colisiones extra
             return colisiones; 
         }
     }
@@ -245,14 +240,12 @@ int insertar_abierta(char *clave, char *sinonimos, tabla_abierta diccionario,
     unsigned int pos = dispersion(clave, tam);
     int colisiones = 0;
     
-    /* Contamos colisiones (longitud actual de la lista) */
     pnodo actual = diccionario[pos];
     while (actual != NULL) {
         colisiones++;
         actual = actual->siguiente;
     }
 
-    /* Insertar al inicio */
     pnodo nuevo = (pnodo)malloc(sizeof(nodo));
     if (nuevo == NULL) {
         printf("Error de memoria\n");
@@ -287,6 +280,92 @@ void mostrar_abierta(tabla_abierta diccionario, int tam) {
 }
 
 /* --- TESTS Y MEDICIONES --- */
+
+/* Modificado para indicar si se repitió la medición (para el asterisco) */
+double medirTiempos(tabla_cerrada diccionario, 
+                    int tam, item *datos,
+                    unsigned int (*dispersion)(char *, int),
+                    unsigned int (*resol_colisiones)(int, int),
+                    int n, int *n_veces) {
+    double inicio, fin, t, t1, t2;
+    int i, j, k = 1000, colisiones_dummy, ran;
+    
+    *n_veces = 1; // Por defecto
+
+    inicio = microsegundos();
+    for (j = 0; j < n; j++){
+        ran = rand() % 19062;
+        buscar_cerrada(datos[ran].clave, diccionario, tam, 
+                       &colisiones_dummy, dispersion, resol_colisiones);
+    }
+    fin = microsegundos();
+    t = fin - inicio;
+       
+    if (t < 500) {
+        *n_veces = k; // Indicamos que se repitió
+        inicio = microsegundos();
+        for (i = 0; i < k; i++) {           
+            for (j = 0; j < n; j++){
+                ran = rand() % 19062;
+                buscar_cerrada(datos[ran].clave, diccionario, tam, 
+                               &colisiones_dummy, dispersion, resol_colisiones);
+            }
+        }
+        fin = microsegundos();
+        t1 = fin - inicio;
+        inicio = microsegundos();
+        for (i = 0; i < k; i++) {           
+            for (j = 0; j < n; j++){
+                ran = rand() % 19062;
+            }
+        }
+        fin = microsegundos();
+        t2 = fin - inicio;
+        t = (t1 - t2) / k;
+    }
+    return t;
+}
+
+double medirTiemposAbierta(tabla_abierta diccionario, int tam, item *datos,
+                           unsigned int (*dispersion)(char *, int),
+                           int n, int *n_veces) {
+    double inicio, fin, t, t1, t2;
+    int i, j, k = 1000, colisiones_dummy, ran;
+
+    *n_veces = 1;
+
+    inicio = microsegundos();
+    for (j = 0; j < n; j++) {
+        ran = rand() % 19062;
+        buscar_abierta(datos[ran].clave, diccionario, tam, &colisiones_dummy, dispersion);
+    }
+    fin = microsegundos();
+    t = fin - inicio;
+
+    if (t < 500) {
+        *n_veces = k;
+        inicio = microsegundos();
+        for (i = 0; i < k; i++) {
+            for (j = 0; j < n; j++) {
+                ran = rand() % 19062;
+                buscar_abierta(datos[ran].clave, diccionario, tam, &colisiones_dummy, dispersion);
+            }
+        }
+        fin = microsegundos();
+        t1 = fin - inicio;
+        
+        inicio = microsegundos();
+        for (i = 0; i < k; i++) {
+            for (j = 0; j < n; j++) {
+                ran = rand() % 19062;
+            }
+        }
+        fin = microsegundos();
+        t2 = fin - inicio;
+        t = (t1 - t2) / k;
+    }
+    return t;
+}
 
 void testAbierta(const char *nombre_dispersion) {
     int tam = 11, i, colisiones = 0, colisiones_busqueda;
@@ -325,7 +404,7 @@ void testCerrada(const char *nombre_dispersion,
                               (int pos_ini, int num_intento)) {
                               
     int tam = 11, i, posicion, colisiones = 0;
-    tabla_cerrada tc = NULL; // Importante inicializar a NULL
+    tabla_cerrada tc = NULL;
     item elem;
     char claves[][7] = {"ANA","LUIS", "JOSE","OLGA","ROSA","IVAN","CARLOS"};
     
@@ -361,7 +440,6 @@ void testCerrada(const char *nombre_dispersion,
     printf("\n");
 }
 
-/* MODIFICADO: Acepta doble puntero (**diccionario) para actualizar la referencia del caller */
 void testCerradaConDispersion(tabla_cerrada *diccionario, int tam,
                               unsigned int (*dispersion)(char *, int), 
                               const char *nombre_dispersion, 
@@ -370,7 +448,6 @@ void testCerradaConDispersion(tabla_cerrada *diccionario, int tam,
                               (int pos_ini, int num_intento),
                               const char *nombre_resolucion) {
     
-    // Esto re-inicializa (malloc) la tabla y actualiza el puntero original
     inicializar_cerrada(diccionario, tam);
 
     int colisiones_totales = 0;
@@ -381,153 +458,65 @@ void testCerradaConDispersion(tabla_cerrada *diccionario, int tam,
                                                resol_colisiones);
     }
 
-    printf("**Dispersión %s con dispersion %s\n", nombre_resolucion, nombre_dispersion);
+    printf("*** TABLA CERRADA - %s - DISPERSION %s ***\n", nombre_resolucion, nombre_dispersion);
     printf("Insertando %d elementos...Número total de colisiones: %d\n", num_items, colisiones_totales);
 }
 
-double medirTiempos(tabla_cerrada diccionario, 
-                    int tam, item *datos,
-                    unsigned int (*dispersion)(char *, int),
-                    unsigned int (*resol_colisiones)(int, int),
-                    int n) {
-    double inicio, fin, t, t1, t2;
-    int i, j, k = 1000, colisiones_dummy, ran;
- 
-    inicio = microsegundos();
-    for (j = 0; j < n; j++){
-        ran = rand() % 19062;
-        buscar_cerrada(datos[ran].clave, diccionario, tam, 
-                       &colisiones_dummy, dispersion, resol_colisiones);
-    }
-    fin = microsegundos();
-    t = fin - inicio;
-       
-    if (t < 500) {
-        printf("(*)");
-        inicio = microsegundos();
-        for (i = 0; i < k; i++) {           
-            for (j = 0; j < n; j++){
-                ran = rand() % 19062;
-                buscar_cerrada(datos[ran].clave, diccionario, tam, 
-                               &colisiones_dummy, dispersion, resol_colisiones);
-            }
-        }
-        fin = microsegundos();
-        t1 = fin - inicio;
-        inicio = microsegundos();
-        for (i = 0; i < k; i++) {           
-            for (j = 0; j < n; j++){
-                ran = rand() % 19062;
-            }
-        }
-        fin = microsegundos();
-        t2 = fin - inicio;
-        t = (t1 - t2) / k;
-    }
-    return t;
-}
-
-double medirTiemposAbierta(tabla_abierta diccionario, int tam, item *datos,
-                           unsigned int (*dispersion)(char *, int),
-                           int n) {
-    double inicio, fin, t, t1, t2;
-    int i, j, k = 1000, colisiones_dummy, ran;
-
-    inicio = microsegundos();
-    for (j = 0; j < n; j++) {
-        ran = rand() % 19062;
-        buscar_abierta(datos[ran].clave, diccionario, tam, &colisiones_dummy, dispersion);
-    }
-    fin = microsegundos();
-    t = fin - inicio;
-
-    if (t < 500) {
-        printf("(*)");
-        inicio = microsegundos();
-        for (i = 0; i < k; i++) {
-            for (j = 0; j < n; j++) {
-                ran = rand() % 19062;
-                buscar_abierta(datos[ran].clave, diccionario, tam, &colisiones_dummy, dispersion);
-            }
-        }
-        fin = microsegundos();
-        t1 = fin - inicio;
-        
-        inicio = microsegundos();
-        for (i = 0; i < k; i++) {
-            for (j = 0; j < n; j++) {
-                ran = rand() % 19062;
-            }
-        }
-        fin = microsegundos();
-        t2 = fin - inicio;
-        t = (t1 - t2) / k;
-    }
-    return t;
-}
-
-/* --- FUNCIONES DE ANÁLISIS --- */
+/* --- ANÁLISIS --- */
 
 void analisisL(tabla_cerrada *diccionario, int tam, item *datos, int num_items) {
     double tiempo;
-    int n;
+    int n, n_veces;
 
-    // Pasamos &diccionario (o diccionario si ya es puntero doble)
-    // Como recibimos tabla_cerrada* (que es entrada**), pasamos diccionario directamente
-    testCerradaConDispersion(diccionario, tam, dispersionA, "dispersionA", 
-                             datos, num_items, resolucion_lineal, "lineal");
-                             
+    testCerradaConDispersion(diccionario, tam, dispersionA, "A", 
+                             datos, num_items, resolucion_lineal, "LINEAL");
     printf("Buscando claves en la tabla cerrada...\n");
-    printf("\t      n\t\t\t  t(n)\t\t     t(n)/n^0.8\t\t t(n)/n\t\t\t     t(n)/n*log(n)\n");
+    printf("       n           t(n)      t(n)/n^0.8          t(n)/n   t(n)/(n*log n)\n");
     for (n = 125; n <= 16000; n *= 2) {        
-        tiempo = medirTiempos(*diccionario, tam, datos, dispersionA, 
-                              resolucion_lineal, n);
-        printf("\t% 8d\t% 14.5f\t\t% 14.12f\t\t% 14.12f\t\t% 14.12f\n",
-               n, tiempo, tiempo / pow(n, 0.8), tiempo / pow(n, 1), tiempo / (n*log2(n)));
+        tiempo = medirTiempos(*diccionario, tam, datos, dispersionA, resolucion_lineal, n, &n_veces);
+        printf("%s%5d   %12.4f    %12.6f    %12.6f     %12.6f\n",
+               (n_veces > 1) ? "(*)" : "   ",
+               n, tiempo, tiempo / pow(n, 0.8), tiempo / n, tiempo / (n*log2(n)));
     }
     printf("\n");
 
-    // Reutiliza la tabla reinicializándola
-    testCerradaConDispersion(diccionario, tam, dispersionB, "dispersionB", 
-                             datos, num_items, resolucion_lineal, "lineal");
-                             
+    testCerradaConDispersion(diccionario, tam, dispersionB, "B", 
+                             datos, num_items, resolucion_lineal, "LINEAL");
     printf("Buscando claves en la tabla cerrada...\n");
-    printf("\t      n\t\t\t  t(n)\t\t     t(n)/n^0.8\t\t t(n)/n\t\t\t     t(n)/n*log(n)\n");
+    printf("       n           t(n)      t(n)/n^0.8          t(n)/n   t(n)/(n*log n)\n");
     for (n = 125; n <= 16000; n *= 2) {        
-        tiempo = medirTiempos(*diccionario, tam, datos, dispersionB, 
-                              resolucion_lineal, n);
-        printf("\t% 8d\t% 14.5f\t\t% 14.12f\t\t% 14.12f\t\t% 14.12f\n",
-               n, tiempo, tiempo / pow(n, 0.8), tiempo / pow(n, 1), tiempo / (n*log2(n)));
+        tiempo = medirTiempos(*diccionario, tam, datos, dispersionB, resolucion_lineal, n, &n_veces);
+        printf("%s%5d   %12.4f    %12.6f    %12.6f     %12.6f\n",
+               (n_veces > 1) ? "(*)" : "   ",
+               n, tiempo, tiempo / pow(n, 0.8), tiempo / n, tiempo / (n*log2(n)));
     }
     printf("\n");
 }
 
 void analisisC(tabla_cerrada *diccionario, int tam, item *datos, int num_items) {
     double tiempo;
-    int n;
+    int n, n_veces;
 
-    testCerradaConDispersion(diccionario, tam, dispersionA, "dispersionA", 
-                             datos, num_items, resolucion_cuadratica, "cuadrática");
-                             
+    testCerradaConDispersion(diccionario, tam, dispersionA, "A", 
+                             datos, num_items, resolucion_cuadratica, "CUADRATICA");
     printf("Buscando claves en la tabla cerrada...\n");
-    printf("\t      n\t\t\t  t(n)\t\t     t(n)/n^0.8\t\t t(n)/n^0.9\t\t     t(n)/n*log(n)\n");
+    printf("       n           t(n)      t(n)/n^0.8          t(n)/n   t(n)/(n*log n)\n");
     for (n = 125; n <= 16000; n *= 2) {        
-        tiempo = medirTiempos(*diccionario, tam, datos, dispersionA, 
-                              resolucion_cuadratica, n);
-        printf("\t% 8d\t% 14.5f\t\t% 14.12f\t\t% 14.12f\t\t% 14.12f\n",
-               n, tiempo, tiempo / pow(n, 0.8), tiempo / pow(n,1.00001), tiempo / (n*log2(n)));
+        tiempo = medirTiempos(*diccionario, tam, datos, dispersionA, resolucion_cuadratica, n, &n_veces);
+        printf("%s%5d   %12.4f    %12.6f    %12.6f     %12.6f\n",
+               (n_veces > 1) ? "(*)" : "   ",
+               n, tiempo, tiempo / pow(n, 0.8), tiempo / n, tiempo / (n*log2(n)));
     }
     printf("\n");
 
-    testCerradaConDispersion(diccionario, tam, dispersionB, "dispersionB", 
-                             datos, num_items, resolucion_cuadratica, "cuadrática");
-                             
+    testCerradaConDispersion(diccionario, tam, dispersionB, "B", 
+                             datos, num_items, resolucion_cuadratica, "CUADRATICA");
     printf("Buscando claves en la tabla cerrada...\n");
-    printf("\t      n\t\t\t  t(n)\t\t     t(n)/n^0.8\t\t t(n)/n\t\t\t     t(n)/n*log(n)\n");
+    printf("       n           t(n)      t(n)/n^0.8          t(n)/n   t(n)/(n*log n)\n");
     for (n = 125; n <= 16000; n *= 2) {        
-        tiempo = medirTiempos(*diccionario, tam, datos, dispersionB, 
-                              resolucion_cuadratica, n);
-        printf("\t% 8d\t% 14.5f\t\t% 14.12f\t\t% 14.12f\t\t% 14.12f\n",
+        tiempo = medirTiempos(*diccionario, tam, datos, dispersionB, resolucion_cuadratica, n, &n_veces);
+        printf("%s%5d   %12.4f    %12.6f    %12.6f     %12.6f\n",
+               (n_veces > 1) ? "(*)" : "   ",
                n, tiempo, tiempo / pow(n, 0.8), tiempo / n, tiempo / (n*log2(n)));
     }
     printf("\n");
@@ -535,52 +524,51 @@ void analisisC(tabla_cerrada *diccionario, int tam, item *datos, int num_items) 
 
 void analisisD(tabla_cerrada *diccionario, int tam, item *datos, int num_items) {
     double tiempo;
-    int n;
+    int n, n_veces;
 
-    testCerradaConDispersion(diccionario, tam, dispersionA, "dispersionA", 
-                             datos, num_items, resolucion_doble, "doble");
-                             
+    testCerradaConDispersion(diccionario, tam, dispersionA, "A", 
+                             datos, num_items, resolucion_doble, "DOBLE");
     printf("Buscando claves en la tabla cerrada...\n");
-    printf("\t      n\t\t\t  t(n)\t\t     t(n)/n^0.8\t\t t(n)/n^0.95\t\t     t(n)/n*log(n)\n");
+    printf("       n           t(n)      t(n)/n^0.8          t(n)/n   t(n)/(n*log n)\n");
     for (n = 125; n <= 16000; n *= 2) {        
-        tiempo = medirTiempos(*diccionario, tam, datos, dispersionA, 
-                              resolucion_doble, n);
-        printf("\t% 8d\t% 14.5f\t\t% 14.12f\t\t% 14.12f\t\t% 14.12f\n",
-               n, tiempo, tiempo / pow(n, 0.8), tiempo / pow(n, 0.95), tiempo / (n*log2(n)));
+        tiempo = medirTiempos(*diccionario, tam, datos, dispersionA, resolucion_doble, n, &n_veces);
+        printf("%s%5d   %12.4f    %12.6f    %12.6f     %12.6f\n",
+               (n_veces > 1) ? "(*)" : "   ",
+               n, tiempo, tiempo / pow(n, 0.8), tiempo / n, tiempo / (n*log2(n)));
     }
     printf("\n");
 
-    testCerradaConDispersion(diccionario, tam, dispersionB, "dispersionB", 
-                             datos, num_items, resolucion_doble, "doble");
-                             
+    testCerradaConDispersion(diccionario, tam, dispersionB, "B", 
+                             datos, num_items, resolucion_doble, "DOBLE");
     printf("Buscando claves en la tabla cerrada...\n");
-    printf("\t      n\t\t\t  t(n)\t\t     t(n)/n^0.8\t\t t(n)/n^0.95\t\t     t(n)/n*log(n)\n");
+    printf("       n           t(n)      t(n)/n^0.8          t(n)/n   t(n)/(n*log n)\n");
     for (n = 125; n <= 16000; n *= 2) {        
-        tiempo = medirTiempos(*diccionario, tam, datos, dispersionB,
-                              resolucion_doble, n);
-        printf("\t% 8d\t% 14.5f\t\t% 14.12f\t\t% 14.12f\t\t% 14.12f\n",
-               n, tiempo, tiempo / pow(n, 0.8), tiempo / pow(n, 0.95), tiempo / (n*log2(n)));
+        tiempo = medirTiempos(*diccionario, tam, datos, dispersionB, resolucion_doble, n, &n_veces);
+        printf("%s%5d   %12.4f    %12.6f    %12.6f     %12.6f\n",
+               (n_veces > 1) ? "(*)" : "   ",
+               n, tiempo, tiempo / pow(n, 0.8), tiempo / n, tiempo / (n*log2(n)));
     }
     printf("\n");
 }
 
 void analisisAbierta(tabla_abierta diccionario, int tam, item *datos, int num_items) {
     double tiempo;
-    int n, colisiones_totales = 0;
+    int n, colisiones_totales = 0, n_veces;
 
     /* --- Dispersión A --- */
     inicializar_abierta(&diccionario, tam);
     for (int i = 0; i < num_items; i++) {
         colisiones_totales += insertar_abierta(datos[i].clave, datos[i].sinonimos, diccionario, tam, dispersionA);
     }
-    printf("**Tablas de dispersion abierta con dispersion A\n");
+    printf("*** TABLA ABIERTA - DISPERSION A ***\n");
     printf("Insertando %d elementos... Numero total de colisiones: %d\n", num_items, colisiones_totales);
     
     printf("Buscando n elementos...\n");
-    printf("\t      n\t\t\t  t(n)\t\t     t(n)/n\n");
+    printf("       n           t(n)          t(n)/n\n");
     for (n = 125; n <= 16000; n *= 2) {
-        tiempo = medirTiemposAbierta(diccionario, tam, datos, dispersionA, n);
-        printf("\t% 8d\t% 14.5f\t\t% 14.12f\n", n, tiempo, tiempo/n);
+        tiempo = medirTiemposAbierta(diccionario, tam, datos, dispersionA, n, &n_veces);
+        printf("%s%5d   %12.4f    %12.6f\n",
+               (n_veces > 1) ? "(*)" : "   ", n, tiempo, tiempo/n);
     }
     liberar_abierta(&diccionario, tam);
     printf("\n");
@@ -591,14 +579,15 @@ void analisisAbierta(tabla_abierta diccionario, int tam, item *datos, int num_it
     for (int i = 0; i < num_items; i++) {
         colisiones_totales += insertar_abierta(datos[i].clave, datos[i].sinonimos, diccionario, tam, dispersionB);
     }
-    printf("**Tablas de dispersion abierta con dispersion B\n");
+    printf("*** TABLA ABIERTA - DISPERSION B ***\n");
     printf("Insertando %d elementos... Numero total de colisiones: %d\n", num_items, colisiones_totales);
 
     printf("Buscando n elementos...\n");
-    printf("\t      n\t\t\t  t(n)\t\t     t(n)/n\n");
+    printf("       n           t(n)          t(n)/n\n");
     for (n = 125; n <= 16000; n *= 2) {
-        tiempo = medirTiemposAbierta(diccionario, tam, datos, dispersionB, n);
-        printf("\t% 8d\t% 14.5f\t\t% 14.12f\n", n, tiempo, tiempo/n);
+        tiempo = medirTiemposAbierta(diccionario, tam, datos, dispersionB, n, &n_veces);
+        printf("%s%5d   %12.4f    %12.6f\n",
+               (n_veces > 1) ? "(*)" : "   ", n, tiempo, tiempo/n);
     }
     liberar_abierta(&diccionario, tam);
     printf("\n");
@@ -607,7 +596,6 @@ void analisisAbierta(tabla_abierta diccionario, int tam, item *datos, int num_it
 int main(){
     inicializar_semilla();
     
-    // CORRECCIÓN: Asignación dinámica para evitar Stack Overflow
     item *datos = malloc(19062 * sizeof(item));
     if (datos == NULL) {
         printf("Error de memoria para datos\n");
@@ -617,27 +605,22 @@ int main(){
     int num_items = leer_sinonimos(datos);
     int tam_cerrada = 38197;
 
-    // Tests de validación (Fig 1)
+    // Tests de validación
     testAbierta("ABIERTA");
     testCerrada("LINEAL", resolucion_lineal);
     testCerrada("CUADRATICA", resolucion_cuadratica);
     testCerrada("DOBLE", resolucion_doble);
     
     // Análisis Empírico
-    // 1. Abierta
     tabla_abierta ta;
     analisisAbierta(ta, TAM_ABIERTA, datos, num_items);
     
-    // 2. Cerrada
-    // Usamos NULL para indicar que inicializar_cerrada debe hacer el primer malloc
     tabla_cerrada d = NULL; 
-    
-    // Pasamos &d para que las funciones modifiquen el puntero real
     analisisL(&d, tam_cerrada, datos, num_items);
     analisisC(&d, tam_cerrada, datos, num_items);
     analisisD(&d, tam_cerrada, datos, num_items);
     
     if (d != NULL) free(d);
-    free(datos); // Liberar memoria grande
+    free(datos);
     return 0;
 }
